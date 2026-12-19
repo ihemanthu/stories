@@ -82,7 +82,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         try:
             result = endpoint(self)
             if result is not None:
-                status, data = result
+                status, data = result # type: ignore
                 self.send_json(status, data)
         except RequestError as error:
             self.send_json(error.status, error.message)
@@ -124,20 +124,27 @@ def authors(request) -> None:
         },
     )
 
-def health(request):
+def health(request) -> None:
 
     try:
         check_database()
     except Exception as error:
         db_logger.error(f"Database Health: {error}")
-        return 503, {"status":"unhealthy", "database": "unavailable"}
+        request.send_json(
+            503, 
+            {"status":"unhealthy", "database": "unavailable"}
+        )
     request.send_json(
         200, 
         {"status": "healthy", "database": "connected"}
     )
 
-def not_found(request):
-    return 404, {"error": "Not Found"}
+def not_found(request) -> None:
+    
+    request.send_json(
+        404, 
+        {"error": "Not Found"}
+    )
 
 ROUTES = {
     ("GET", "/health"): health,

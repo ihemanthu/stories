@@ -21,8 +21,17 @@ def get_connection():
         with engine.connect() as connection:
             yield connection
     except OperationalError as connection_error:
-        db_logger.error(f"Database Connection Error: {connection_error}")
+        db_logger.error(f"Database Error: {connection_error}")
         raise 
+
+@contextmanager
+def get_transcation():
+    try:
+        with engine.begin() as transaction:
+            yield transaction
+    except OperationalError as transaction_error:
+        db_logger.error(f"Transaction Error: {transaction_error}")
+        raise
 
 def check_database() -> bool:
 

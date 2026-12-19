@@ -134,6 +134,7 @@ def health(request) -> None:
             503, 
             {"status":"unhealthy", "database": "unavailable"}
         )
+        return None
     request.send_json(
         200, 
         {"status": "healthy", "database": "connected"}

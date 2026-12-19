@@ -14,55 +14,6 @@ class RequestError(Exception):
         self.status = status
         self.message = message
 
-def test(request):
-    data = request.read_json()
-
-    if not isinstance(data, dict):
-        raise RequestError(400, {"error":"JSON body must be an object"})
-
-    if "name" not in data:
-        raise RequestError(400, {"error":"Missing required field: name"})
-
-    if not isinstance(data["name"], str) or not data["name"].strip():
-        raise RequestError(400, {"error":"Field 'name' must be a non empty string"})
-
-    return 200, {"message": "valid request", "data": data}
-
-def authors(request) -> None:
-    data = request.read_json()
-
-    try:
-        author = register_author(data)
-    except RegistrationError as exc:
-        raise RequestError(400, {"error": str(exc)}) from exc
-    except DuplicateEmailError as exc:
-        raise RequestError(409, {"error":"Email Aleardy Registered"}) from exc
-
-    request.send_json(
-        201,
-        author,
-        extra_headers= {
-            "Location": f"/authors/{author["author_id"]}",
-        },
-    )
-
-def health(request):
-
-    try:
-        check_database()
-    except Exception as error:
-        db_logger.error(f"Database Health: {error}")
-        return 503, {"status":"unhealthy", "database": "unavailable"}
-    return 200, {"status": "healthy", "database": "connected"}
-
-def not_found(request):
-    return 404, {"error": "Not Found"}
-
-ROUTES = {
-    ("GET", "/health"): health,
-    ("POST", "/test"): test,
-    ("POST", "/authors"): authors,
-}
 
 class RequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -155,4 +106,41 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.handle_request("DELETE")
 
 
+def authors(request) -> None:
+    data = request.read_json()
+
+    try:
+        author = register_author(data)
+    except RegistrationError as exc:
+        raise RequestError(400, {"error": str(exc)}) from exc
+    except DuplicateEmailError as exc:
+        raise RequestError(409, {"error":"Email Aleardy Registered"}) from exc
+
+    request.send_json(
+        201,
+        author,
+        extra_headers= {
+            "Location": f"/authors/{author["author_id"]}",
+        },
+    )
+
+def health(request):
+
+    try:
+        check_database()
+    except Exception as error:
+        db_logger.error(f"Database Health: {error}")
+        return 503, {"status":"unhealthy", "database": "unavailable"}
+    request.send_json(
+        200, 
+        {"status": "healthy", "database": "connected"}
+    )
+
+def not_found(request):
+    return 404, {"error": "Not Found"}
+
+ROUTES = {
+    ("GET", "/health"): health,
+    ("POST", "/authors"): authors,
+}
 

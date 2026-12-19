@@ -3,6 +3,8 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 from app.db.connection import check_database
 from app.utils import db_logger, app_logger
+from app.services.authors import register_author, RegistrationError
+from app.db.authors import DuplicateEmailError
 
 MAX_REQUEST_BODY_BYTES = 1024 * 1024
 
@@ -26,6 +28,23 @@ def test(request):
 
     return 200, {"message": "valid request", "data": data}
 
+def authors(request) -> None:
+    data = request.read_json()
+
+    try:
+        author = register_author(data)
+    except RegistrationError as exc:
+        raise RequestError(400, {"error": str(exc)}) from exc
+    except DuplicateEmailError as exc:
+        raise RequestError(409, {"error":"Email Aleardy Registered"}) from exc
+
+    request.send_json(
+        201,
+        author,
+        extra_headers= {
+            "Location": f"/authors/{author["author_id"]}",
+        },
+    )
 
 def health(request):
 
@@ -42,6 +61,7 @@ def not_found(request):
 ROUTES = {
     ("GET", "/health"): health,
     ("POST", "/test"): test,
+    ("POST", "/authors"): authors,
 }
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -53,12 +73,16 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.send_header('Date', self.date_time_string())
 
 
-    def send_json(self, status: int, data: dict) -> None:
+    def send_json(self, status: int, data: dict, extra_headers=None) -> None:
         body = json.dumps(data).encode('utf-8')
 
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
+        
         self.end_headers()
 
         self.wfile.write(body)
@@ -105,8 +129,10 @@ class RequestHandler(BaseHTTPRequestHandler):
         endpoint = ROUTES.get((method, path), not_found)
 
         try:
-            status, data = endpoint(self)
-            self.send_json(status, data)
+            result = endpoint(self)
+            if result is not None:
+                status, data = result
+                self.send_json(status, data)
         except RequestError as error:
             self.send_json(error.status, error.message)
         except Exception as unidentified_error:
